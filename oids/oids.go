@@ -112,6 +112,8 @@ var (
 	OidASN1SHA3_256             = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 8}
 	OidASN1SHA3_384             = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 9}
 	OidASN1SHA3_512             = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 10}
+	OidASN1SHAKE128             = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 11}
+	OidASN1SHAKE256             = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 2, 12}
 	OidMD5WithRSA               = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 4}
 	OidRSAEncryption            = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 1, 1}
 	OidECPublicKey              = asn1.ObjectIdentifier{1, 2, 840, 10045, 2, 1}

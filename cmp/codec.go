@@ -104,9 +104,9 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 		}
 		body.Value = rr
 	case BodyTypeCertConf:
-		var cc CertConfirmContent
 		inner := pkiutil.EnsureDERSequence(raw.Bytes)
-		if _, err := asn1.Unmarshal(inner, &cc); err != nil {
+		cc, err := decodeCertConfirmContent(inner)
+		if err != nil {
 			return PKIBody{}, fmt.Errorf("decoding certConf CertConfirmContent: %w", err)
 		}
 		body.Value = cc

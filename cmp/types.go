@@ -87,7 +87,8 @@ type CertConfirmContent []CertStatus
 type CertStatus struct {
 	CertHash  []byte
 	CertReqID int
-	Status    asn1.RawValue `asn1:"optional"`
+	Status    asn1.RawValue               `asn1:"optional"`
+	HashAlg   pkiutil.AlgorithmIdentifier `asn1:"optional,explicit,tag:0"`
 }
 
 type PollReqContent []PollReq

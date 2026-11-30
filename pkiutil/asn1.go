@@ -4,7 +4,11 @@ import (
 	"encoding/asn1"
 )
 
-const DerSequence = asn1.TagSequence | 0x20
+const (
+	// DerConstructedBit marks an ASN.1 identifier as containing nested values.
+	DerConstructedBit = 0x20
+	DerSequence       = asn1.TagSequence | DerConstructedBit
+)
 
 // AlgorithmIdentifier matches X.509 / RFC 5280 and is used all over CMP+CRMF.
 type AlgorithmIdentifier struct {
