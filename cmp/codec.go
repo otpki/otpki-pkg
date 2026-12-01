@@ -97,12 +97,18 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 	case BodyTypeP10CR:
 		body.Value = pkiutil.EnsureDERSequence(raw.Bytes)
 	case BodyTypeRR:
-		var rr RevReqContent
+		var details []RevDetails
 		inner := pkiutil.EnsureDERSequence(raw.Bytes)
-		if _, err := asn1.Unmarshal(inner, &rr); err != nil {
-			return PKIBody{}, fmt.Errorf("decoding rr RevReqContent: %w", err)
+		if rest, err := asn1.Unmarshal(inner, &details); err != nil || len(rest) != 0 {
+			return PKIBody{}, fmt.Errorf("invalid rr RevReqContent")
 		}
-		body.Value = rr
+		body.Value = RevReqContent{Details: details}
+	case BodyTypeRP:
+		rp, err := decodeRevRepContent(pkiutil.EnsureDERSequence(raw.Bytes))
+		if err != nil {
+			return PKIBody{}, err
+		}
+		body.Value = rp
 	case BodyTypeCertConf:
 		inner := pkiutil.EnsureDERSequence(raw.Bytes)
 		cc, err := decodeCertConfirmContent(inner)
@@ -187,7 +193,7 @@ func EncodeBodyRaw(msg *PKIMessage) (asn1.RawValue, error) {
 		if !ok {
 			return asn1.RawValue{}, fmt.Errorf("rr: expected RevReqContent, got %T", msg.Body.Value)
 		}
-		inner, err := asn1.Marshal(rr)
+		inner, err := asn1.Marshal(rr.Details)
 		if err != nil {
 			return asn1.RawValue{}, fmt.Errorf("marshaling rr RevReqContent: %w", err)
 		}

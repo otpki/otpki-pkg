@@ -5,6 +5,7 @@ import (
 	"encoding/asn1"
 	"errors"
 	"fmt"
+	"math/big"
 
 	"github.com/otpki/iogo/crypto/x509"
 
@@ -262,10 +263,16 @@ type RevDetails struct {
 	CRLEntryDetails []pkix.Extension `asn1:"optional,sequence"`
 }
 
+// CertID identifies a certificate by issuer GeneralName and serial number.
+type CertID struct {
+	Issuer       asn1.RawValue
+	SerialNumber *big.Int
+}
+
 type RevRepContent struct {
-	Status   []PKIStatusInfo  `asn1:"sequence"`
-	RevCerts []CMPCertificate `asn1:"optional,tag:0,explicit,sequence"`
-	CRLs     []asn1.RawValue  `asn1:"optional,tag:1,explicit,sequence"`
+	Status   []PKIStatusInfo `asn1:"sequence"`
+	RevCerts []CertID        `asn1:"optional,tag:0,explicit,sequence"`
+	CRLs     []asn1.RawValue `asn1:"optional,tag:1,explicit,sequence"`
 }
 
 const (
