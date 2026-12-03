@@ -25,18 +25,22 @@ const (
 // StatusInfo parses the optional status; omission means acceptance. Keep the
 // public raw field compatible with callers that inspect the original encoding.
 func (s CertStatus) StatusInfo() (PKIStatusInfo, error) {
-	var status PKIStatusInfo
 	if len(s.Status.FullBytes) == 0 && len(s.Status.Bytes) == 0 && s.Status.Tag == 0 {
-		return status, nil
+		return PKIStatusInfo{}, nil
 	}
-	encoded, err := asn1.Marshal(s.Status)
+	return decodePKIStatusInfo(s.Status)
+}
+
+func decodePKIStatusInfo(raw asn1.RawValue) (PKIStatusInfo, error) {
+	var status PKIStatusInfo
+	encoded, err := asn1.Marshal(raw)
 	if err != nil {
 		return status, err
 	}
 	var sequence asn1.RawValue
 	rest, err := asn1.Unmarshal(encoded, &sequence)
 	if err != nil || len(rest) != 0 || sequence.Class != asn1.ClassUniversal || sequence.Tag != asn1.TagSequence {
-		return status, fmt.Errorf("invalid certificate confirmation status")
+		return status, fmt.Errorf("invalid CMP status")
 	}
 	rest, err = asn1.Unmarshal(sequence.Bytes, &status.Status)
 	if err != nil {
@@ -55,7 +59,7 @@ func (s CertStatus) StatusInfo() (PKIStatusInfo, error) {
 		}
 	}
 	if len(rest) != 0 {
-		return status, fmt.Errorf("unexpected confirmation status fields")
+		return status, fmt.Errorf("unexpected CMP status fields")
 	}
 	return status, nil
 }

@@ -8,9 +8,10 @@ import (
 	"github.com/otpki/iogo/crypto/x509"
 
 	"github.com/otpki/otpki-pkg/crmf"
-	"github.com/otpki/otpki-pkg/pkiutil"
 )
 
+// DecodePKIMessage returns a partial message on body errors when the envelope
+// is valid, so callers can authenticate the wire bytes before rejecting it.
 func DecodePKIMessage(der []byte) (*PKIMessage, asn1.RawValue, asn1.RawValue, error) {
 	var raw struct {
 		Header     PKIHeader
@@ -20,8 +21,8 @@ func DecodePKIMessage(der []byte) (*PKIMessage, asn1.RawValue, asn1.RawValue, er
 	}
 
 	var top asn1.RawValue
-	if _, err := asn1.Unmarshal(der, &top); err != nil {
-		return nil, asn1.RawValue{}, asn1.RawValue{}, err
+	if tail, err := asn1.Unmarshal(der, &top); err != nil || len(tail) != 0 || top.Class != asn1.ClassUniversal || top.Tag != asn1.TagSequence || !top.IsCompound {
+		return nil, asn1.RawValue{}, asn1.RawValue{}, fmt.Errorf("CMP message must contain exactly one DER sequence")
 	}
 	rest := top.Bytes
 
@@ -32,18 +33,31 @@ func DecodePKIMessage(der []byte) (*PKIMessage, asn1.RawValue, asn1.RawValue, er
 	}
 
 	var bodyRV asn1.RawValue
-	if _, err = asn1.Unmarshal(rest, &bodyRV); err != nil {
+	if rest, err = asn1.Unmarshal(rest, &bodyRV); err != nil {
 		return nil, asn1.RawValue{}, asn1.RawValue{}, err
+	}
+
+	// Only the optional protection and extraCerts fields may follow the body.
+	previousTag := -1
+	for len(rest) > 0 {
+		var field asn1.RawValue
+		rest, err = asn1.Unmarshal(rest, &field)
+		if err != nil || field.Class != asn1.ClassContextSpecific || !field.IsCompound || field.Tag < 0 || field.Tag > 1 || field.Tag <= previousTag {
+			return nil, asn1.RawValue{}, asn1.RawValue{}, fmt.Errorf("invalid CMP envelope fields")
+		}
+		var value asn1.RawValue
+		if tail, err := asn1.Unmarshal(field.Bytes, &value); err != nil || len(tail) != 0 {
+			return nil, asn1.RawValue{}, asn1.RawValue{}, fmt.Errorf("invalid CMP optional field encoding")
+		}
+		previousTag = field.Tag
 	}
 
 	if _, err := asn1.Unmarshal(der, &raw); err != nil {
 		return nil, asn1.RawValue{}, asn1.RawValue{}, err
 	}
 
-	body, err := decodePKIBody(raw.Body)
-	if err != nil {
-		return nil, asn1.RawValue{}, asn1.RawValue{}, err
-	}
+	body, bodyErr := decodePKIBody(raw.Body)
+	body.Type = PKIBodyType(raw.Body.Tag)
 	body.Raw = raw.Body
 
 	cmpCerts := make([]CMPCertificate, 0, len(raw.ExtraCerts))
@@ -68,49 +82,57 @@ func DecodePKIMessage(der []byte) (*PKIMessage, asn1.RawValue, asn1.RawValue, er
 		msg.Protection = &raw.Protection
 	}
 
-	return msg, hdrRV, bodyRV, nil
+	return msg, hdrRV, bodyRV, bodyErr
 }
 
 func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
-	if raw.Class != asn1.ClassContextSpecific {
+	if raw.Class != asn1.ClassContextSpecific || !raw.IsCompound {
 		return PKIBody{}, fmt.Errorf("bad ASN.1 class for PKIBody: %d", raw.Class)
 	}
 
+	var inner asn1.RawValue
+	tail, err := asn1.Unmarshal(raw.Bytes, &inner)
+	if err != nil || len(tail) != 0 {
+		return PKIBody{}, fmt.Errorf("invalid PKIBody encoding")
+	}
 	bodyType := PKIBodyType(raw.Tag)
+	if bodyType != BodyTypePKIConf && (inner.Class != asn1.ClassUniversal || inner.Tag != asn1.TagSequence || !inner.IsCompound) {
+		return PKIBody{}, fmt.Errorf("PKIBody requires an explicit sequence")
+	}
 	body := PKIBody{Type: bodyType}
 
 	switch bodyType {
 	case BodyTypeIR, BodyTypeCR, BodyTypeKUR:
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		crm, err := crmf.UnmarshalCertReqMessagesWithRaw(inner)
 		if err != nil {
 			return PKIBody{}, fmt.Errorf("decoding %s CertReqMessages: %w", bodyType, err)
 		}
 		body.Value = crm
 	case BodyTypeIP, BodyTypeCP, BodyTypeKUP:
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		var rep CertRepMessage
 		if _, err := asn1.Unmarshal(inner, &rep); err != nil {
 			return PKIBody{}, fmt.Errorf("decoding %s CertRepMessage: %w", bodyType, err)
 		}
 		body.Value = rep
 	case BodyTypeP10CR:
-		body.Value = pkiutil.EnsureDERSequence(raw.Bytes)
+		body.Value = raw.Bytes
 	case BodyTypeRR:
 		var details []RevDetails
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		if rest, err := asn1.Unmarshal(inner, &details); err != nil || len(rest) != 0 {
 			return PKIBody{}, fmt.Errorf("invalid rr RevReqContent")
 		}
 		body.Value = RevReqContent{Details: details}
 	case BodyTypeRP:
-		rp, err := decodeRevRepContent(pkiutil.EnsureDERSequence(raw.Bytes))
+		rp, err := decodeRevRepContent(raw.Bytes)
 		if err != nil {
 			return PKIBody{}, err
 		}
 		body.Value = rp
 	case BodyTypeCertConf:
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		cc, err := decodeCertConfirmContent(inner)
 		if err != nil {
 			return PKIBody{}, fmt.Errorf("decoding certConf CertConfirmContent: %w", err)
@@ -118,14 +140,14 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 		body.Value = cc
 	case BodyTypePollReq:
 		var prc PollReqContent
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		if _, err := asn1.Unmarshal(inner, &prc); err != nil {
 			return PKIBody{}, fmt.Errorf("decoding pollReq PollReqContent: %w", err)
 		}
 		body.Value = prc
 	case BodyTypePollRep:
 		var prc PollRepContent
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
+		inner := raw.Bytes
 		if _, err := asn1.Unmarshal(inner, &prc); err != nil {
 			return PKIBody{}, fmt.Errorf("decoding pollRep PollRepContent: %w", err)
 		}
@@ -143,9 +165,8 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 		}
 		body.Value = values
 	case BodyTypeError:
-		var emc ErrorMsgContent
-		inner := pkiutil.EnsureDERSequence(raw.Bytes)
-		if _, err := asn1.Unmarshal(inner, &emc); err != nil {
+		emc, err := decodeErrorMsgContent(raw.Bytes)
+		if err != nil {
 			return PKIBody{}, fmt.Errorf("decoding error ErrorMsgContent: %w", err)
 		}
 		body.Value = emc
@@ -341,4 +362,38 @@ func MarshalPKIFreeText(ft PKIFreeText) (asn1.RawValue, error) {
 		return asn1.RawValue{}, err
 	}
 	return seqRV, nil
+}
+
+// Decode status by tag: an optional RawValue statusString otherwise consumes
+// failInfo when no explanatory text is present.
+func decodeErrorMsgContent(der []byte) (ErrorMsgContent, error) {
+	var content ErrorMsgContent
+	var sequence, status asn1.RawValue
+	if _, err := asn1.Unmarshal(der, &sequence); err != nil {
+		return content, err
+	}
+	rest, err := asn1.Unmarshal(sequence.Bytes, &status)
+	if err != nil {
+		return content, err
+	}
+	content.Status, err = decodePKIStatusInfo(status)
+	if err != nil {
+		return content, err
+	}
+	if len(rest) > 0 && rest[0] == asn1.TagInteger {
+		rest, err = asn1.Unmarshal(rest, &content.ErrorCode)
+		if err != nil {
+			return content, err
+		}
+	}
+	if len(rest) > 0 {
+		rest, err = asn1.Unmarshal(rest, &content.ErrorDetail)
+		if err != nil || content.ErrorDetail.Class != asn1.ClassUniversal || content.ErrorDetail.Tag != asn1.TagSequence || !content.ErrorDetail.IsCompound {
+			return content, fmt.Errorf("invalid CMP error details")
+		}
+	}
+	if len(rest) != 0 {
+		return content, fmt.Errorf("unexpected CMP error fields")
+	}
+	return content, nil
 }

@@ -117,3 +117,54 @@ func TestPBMRejectsInvalidWorkAndDisallowedAlgorithms(t *testing.T) {
 		t.Fatal("accepted unknown OWF")
 	}
 }
+
+func TestDecodeRejectsMalformedBoundaries(t *testing.T) {
+	der, err := cmp.MarshalPKIMessage(confirmation())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var envelope asn1.RawValue
+	if _, err := asn1.Unmarshal(der, &envelope); err != nil {
+		t.Fatal(err)
+	}
+	header := confirmation().Header
+	for _, tc := range []struct {
+		name string
+		body asn1.RawValue
+	}{
+		{"primitive body", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: int(cmp.BodyTypePollReq), Bytes: []byte{pkiutil.DerSequence, 0}}},
+		{"implicit sequence", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: int(cmp.BodyTypePollReq), IsCompound: true, Bytes: []byte{asn1.TagInteger, 1, 0}}},
+		{"trailing body data", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: int(cmp.BodyTypePollReq), IsCompound: true, Bytes: append([]byte{pkiutil.DerSequence, 0}, asn1.NullBytes...)}},
+		{"unsupported body", asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 20, IsCompound: true, Bytes: []byte{pkiutil.DerSequence, 0}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			raw, err := asn1.Marshal(struct {
+				Header cmp.PKIHeader
+				Body   asn1.RawValue
+			}{header, tc.body})
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg, _, _, err := cmp.DecodePKIMessage(raw)
+			if err == nil || msg == nil || len(msg.WireBodyDER) == 0 || len(msg.WireHeaderDER) == 0 {
+				t.Fatalf("expected body error with recoverable envelope: %v, %v", msg, err)
+			}
+		})
+	}
+	for _, raw := range [][]byte{append(bytes.Clone(der), asn1.NullBytes...), mustMarshalEnvelopeWithExtra(t, envelope)} {
+		if msg, _, _, err := cmp.DecodePKIMessage(raw); err == nil || msg != nil {
+			t.Fatalf("accepted malformed envelope: %v, %v", msg, err)
+		}
+	}
+}
+
+func mustMarshalEnvelopeWithExtra(t *testing.T, envelope asn1.RawValue) []byte {
+	t.Helper()
+	envelope.FullBytes = nil
+	envelope.Bytes = append(bytes.Clone(envelope.Bytes), asn1.NullBytes...)
+	der, err := asn1.Marshal(envelope)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
