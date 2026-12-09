@@ -188,7 +188,7 @@ func EncodeBodyRaw(msg *PKIMessage) (asn1.RawValue, error) {
 		if !ok {
 			return asn1.RawValue{}, fmt.Errorf("%s: expected CertReqMessages, got %T", msg.Body.Type, msg.Body.Value)
 		}
-		inner, err := asn1.Marshal(crm)
+		inner, err := crmf.MarshalCertReqMessages(crm)
 		if err != nil {
 			return asn1.RawValue{}, fmt.Errorf("marshaling %s CertReqMessages: %w", msg.Body.Type, err)
 		}

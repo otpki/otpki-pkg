@@ -263,6 +263,9 @@ var (
 	OidAES192GCM = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 26}
 	OidAES256GCM = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 46}
 
+	OidPWRIKEK              = asn1.ObjectIdentifier{1, 2, 840, 113549, 1, 9, 16, 3, 9}
+	OidAsymmetricKeyPackage = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 2, 1, 2, 78, 5}
+
 	// AES key wrap (RFC 3394), used inside KeyAgreeRecipientInfo
 	OidAES128Wrap = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 5}
 	OidAES192Wrap = asn1.ObjectIdentifier{2, 16, 840, 1, 101, 3, 4, 1, 25}

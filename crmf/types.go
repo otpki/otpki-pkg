@@ -81,11 +81,33 @@ func UnmarshalCertReqMessagesWithRaw(der []byte) (CertReqMessages, error) {
 type CertReqMessages []CertReqMsg
 
 func MarshalCertReqMsgDER(m CertReqMsg) ([]byte, error) {
-	return asn1.Marshal(m)
+	requestDER := m.RawCertReqDER
+	if len(requestDER) == 0 {
+		var err error
+		requestDER, err = asn1.Marshal(m.CertReq)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return asn1.Marshal(certReqMsgWire{CertReq: asn1.RawValue{FullBytes: requestDER}, Popo: m.Popo})
 }
 
 func UnmarshalCertReqMsgDER(der []byte) (CertReqMsg, error) {
 	var m CertReqMsg
 	_, err := asn1.Unmarshal(der, &m)
 	return m, err
+}
+
+// MarshalCertReqMessages omits parser metadata and preserves the original
+// CertRequest bytes when available, since signature POP covers those bytes.
+func MarshalCertReqMessages(messages CertReqMessages) ([]byte, error) {
+	encoded := make([]asn1.RawValue, 0, len(messages))
+	for _, message := range messages {
+		der, err := MarshalCertReqMsgDER(message)
+		if err != nil {
+			return nil, err
+		}
+		encoded = append(encoded, asn1.RawValue{FullBytes: der})
+	}
+	return asn1.Marshal(encoded)
 }

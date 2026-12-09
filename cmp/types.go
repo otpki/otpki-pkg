@@ -252,6 +252,7 @@ type CertResponse struct {
 
 type CertifiedKeyPair struct {
 	CertOrEncCert asn1.RawValue
+	PrivateKey    asn1.RawValue `asn1:"optional,explicit,tag:0"`
 }
 
 type RevReqContent struct {
