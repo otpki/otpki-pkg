@@ -116,6 +116,18 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 			return PKIBody{}, fmt.Errorf("decoding %s CertRepMessage: %w", bodyType, err)
 		}
 		body.Value = rep
+	case BodyTypePOPDecChall:
+		var content POPDecKeyChallContent
+		if rest, err := asn1.Unmarshal(raw.Bytes, &content); err != nil || len(rest) != 0 {
+			return PKIBody{}, fmt.Errorf("invalid decryption POP challenges")
+		}
+		body.Value = content
+	case BodyTypePOPDecResp:
+		var content POPDecKeyRespContent
+		if rest, err := asn1.Unmarshal(raw.Bytes, &content); err != nil || len(rest) != 0 {
+			return PKIBody{}, fmt.Errorf("invalid decryption POP responses")
+		}
+		body.Value = content
 	case BodyTypeP10CR:
 		body.Value = raw.Bytes
 	case BodyTypeRR:
@@ -198,6 +210,24 @@ func EncodeBodyRaw(msg *PKIMessage) (asn1.RawValue, error) {
 			IsCompound: true,
 			Bytes:      inner,
 		}, nil
+	case BodyTypePOPDecChall, BodyTypePOPDecResp:
+		switch msg.Body.Value.(type) {
+		case POPDecKeyChallContent:
+			if msg.Body.Type != BodyTypePOPDecChall {
+				return asn1.RawValue{}, fmt.Errorf("invalid POP response content")
+			}
+		case POPDecKeyRespContent:
+			if msg.Body.Type != BodyTypePOPDecResp {
+				return asn1.RawValue{}, fmt.Errorf("invalid POP challenge content")
+			}
+		default:
+			return asn1.RawValue{}, fmt.Errorf("invalid decryption POP content")
+		}
+		inner, err := asn1.Marshal(msg.Body.Value)
+		if err != nil {
+			return asn1.RawValue{}, err
+		}
+		return asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: int(msg.Body.Type), IsCompound: true, Bytes: inner}, nil
 	case BodyTypeP10CR:
 		der, ok := msg.Body.Value.([]byte)
 		if !ok {

@@ -28,6 +28,14 @@ just test         # full test suite
 just vulncheck    # known vulnerabilities in reachable code
 ```
 
+OpenSSL interoperability checks are manual and excluded from default test runs:
+
+```sh
+RUN_OPENSSL_TESTS=1 go test ./cms -count=1 -v
+```
+
+The ML-KEM CMS check requires OpenSSL 3.6 or newer.
+
 Go linting uses the same linter set and gofumpt/goimports formatters as `otpki`
 and `pkcs11`, with security checks excluded for test code.
 

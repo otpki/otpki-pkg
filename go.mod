@@ -13,7 +13,7 @@ require (
 	github.com/hibiken/asynq v0.26.0
 	github.com/jung-kurt/gofpdf v1.16.2
 	github.com/miekg/pkcs11 v1.1.2
-	github.com/otpki/iogo v0.0.0-20261112152310-36bbc5e4b73f
+	github.com/otpki/iogo v0.0.0-20261215163425-d0c6446dc56d
 	github.com/rs/zerolog v1.35.1
 	github.com/samber/oops v1.23.2
 	github.com/samber/oops/loggers/zerolog v0.0.0-20261101193506-71de68243685

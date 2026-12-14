@@ -18,22 +18,24 @@ type (
 )
 
 const (
-	BodyTypeIR       PKIBodyType = 0
-	BodyTypeIP       PKIBodyType = 1
-	BodyTypeCR       PKIBodyType = 2
-	BodyTypeCP       PKIBodyType = 3
-	BodyTypeP10CR    PKIBodyType = 4
-	BodyTypeKUR      PKIBodyType = 7
-	BodyTypeKUP      PKIBodyType = 8
-	BodyTypeRR       PKIBodyType = 11
-	BodyTypeRP       PKIBodyType = 12
-	BodyTypePKIConf  PKIBodyType = 19
-	BodyTypeGenM     PKIBodyType = 21
-	BodyTypeGenP     PKIBodyType = 22
-	BodyTypeError    PKIBodyType = 23
-	BodyTypeCertConf PKIBodyType = 24
-	BodyTypePollReq  PKIBodyType = 25
-	BodyTypePollRep  PKIBodyType = 26
+	BodyTypeIR          PKIBodyType = 0
+	BodyTypeIP          PKIBodyType = 1
+	BodyTypeCR          PKIBodyType = 2
+	BodyTypeCP          PKIBodyType = 3
+	BodyTypeP10CR       PKIBodyType = 4
+	BodyTypePOPDecChall PKIBodyType = 5
+	BodyTypePOPDecResp  PKIBodyType = 6
+	BodyTypeKUR         PKIBodyType = 7
+	BodyTypeKUP         PKIBodyType = 8
+	BodyTypeRR          PKIBodyType = 11
+	BodyTypeRP          PKIBodyType = 12
+	BodyTypePKIConf     PKIBodyType = 19
+	BodyTypeGenM        PKIBodyType = 21
+	BodyTypeGenP        PKIBodyType = 22
+	BodyTypeError       PKIBodyType = 23
+	BodyTypeCertConf    PKIBodyType = 24
+	BodyTypePollReq     PKIBodyType = 25
+	BodyTypePollRep     PKIBodyType = 26
 )
 
 func (t PKIBodyType) String() string {
@@ -48,6 +50,10 @@ func (t PKIBodyType) String() string {
 		return "cp"
 	case BodyTypeP10CR:
 		return "p10cr"
+	case BodyTypePOPDecChall:
+		return "popdecc"
+	case BodyTypePOPDecResp:
+		return "popdecr"
 	case BodyTypeKUR:
 		return "kur"
 	case BodyTypeKUP:
@@ -334,3 +340,19 @@ type POPPolicy struct {
 	AllowRAVerifiedPOP bool
 	AllowSignaturePOP  bool
 }
+
+// Challenge and Rand are the decryption POP structures from RFC 9810 section 5.2.8.3.3.
+type Challenge struct {
+	OWF           pkiutil.AlgorithmIdentifier `asn1:"optional"`
+	Witness       []byte
+	Challenge     []byte
+	EncryptedRand asn1.RawValue `asn1:"optional,explicit,tag:0"`
+}
+type (
+	POPDecKeyChallContent []Challenge
+	POPDecKeyRespContent  []*big.Int
+	Rand                  struct {
+		Integer *big.Int
+		Sender  asn1.RawValue
+	}
+)

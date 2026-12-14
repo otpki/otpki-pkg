@@ -33,10 +33,6 @@ func EncryptPrivateKey(key crypto.Signer, recipient *x509.Certificate) ([]byte, 
 	if key == nil || recipient == nil {
 		return nil, fmt.Errorf("private key and encryption certificate are required")
 	}
-	pub, ok := recipient.PublicKey.(*rsa.PublicKey)
-	if !ok || (recipient.KeyUsage != 0 && recipient.KeyUsage&x509.KeyUsageKeyEncipherment == 0) {
-		return nil, fmt.Errorf("EncryptedValue requires an RSA key-encipherment certificate")
-	}
 	plaintext, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		return nil, err
@@ -46,6 +42,23 @@ func EncryptPrivateKey(key crypto.Signer, recipient *x509.Certificate) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
+	return encryptValue(plaintext, spki.Algorithm, recipient)
+}
+
+// EncryptValue encrypts authenticated protocol data using legacy EncryptedValue.
+func EncryptValue(plaintext []byte, recipient *x509.Certificate) ([]byte, error) {
+	return encryptValue(plaintext, pkiutil.AlgorithmIdentifier{}, recipient)
+}
+
+func encryptValue(plaintext []byte, intended pkiutil.AlgorithmIdentifier, recipient *x509.Certificate) ([]byte, error) {
+	if recipient == nil {
+		return nil, fmt.Errorf("encryption certificate is required")
+	}
+	pub, ok := recipient.PublicKey.(*rsa.PublicKey)
+	if !ok || (recipient.KeyUsage != 0 && recipient.KeyUsage&x509.KeyUsageKeyEncipherment == 0) {
+		return nil, fmt.Errorf("EncryptedValue requires an RSA key-encipherment certificate")
+	}
+	var err error
 	cek, iv := make([]byte, encryptedValueKeySize), make([]byte, aes.BlockSize)
 	if _, err = rand.Read(cek); err != nil {
 		return nil, err
@@ -73,7 +86,7 @@ func EncryptPrivateKey(key crypto.Signer, recipient *x509.Certificate) ([]byte, 
 		return nil, err
 	}
 	return asn1.Marshal(EncryptedValue{
-		IntendedAlg: spki.Algorithm,
+		IntendedAlg: intended,
 		SymmAlg: pkiutil.AlgorithmIdentifier{
 			Algorithm:  oids.OidAES256CBC,
 			Parameters: asn1.RawValue{FullBytes: ivDER},
@@ -90,6 +103,45 @@ func EncryptPrivateKey(key crypto.Signer, recipient *x509.Certificate) ([]byte, 
 func DecryptPrivateKey(der []byte, key crypto.Decrypter, issued *x509.Certificate) (crypto.Signer, error) {
 	if key == nil || issued == nil {
 		return nil, fmt.Errorf("decryption key and issued certificate are required")
+	}
+	plaintext, err := DecryptValue(der, key)
+	if err != nil {
+		return nil, err
+	}
+	defer clear(plaintext)
+	var value EncryptedValue
+	if _, err = asn1.Unmarshal(der, &value); err != nil {
+		return nil, err
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(plaintext)
+	if err != nil {
+		return nil, err
+	}
+	signer, ok := parsed.(crypto.Signer)
+	if !ok {
+		return nil, fmt.Errorf("unsupported generated private key")
+	}
+	spki, err := pkiutil.SubjectPublicKeyInfoFromPublicKey(signer.Public())
+	if err != nil {
+		return nil, err
+	}
+	if len(value.IntendedAlg.Algorithm) > 0 && !value.IntendedAlg.Algorithm.Equal(spki.Algorithm.Algorithm) {
+		return nil, fmt.Errorf("EncryptedValue intended algorithm does not match private key")
+	}
+	public, err := x509.MarshalPKIXPublicKey(signer.Public())
+	if err != nil {
+		return nil, err
+	}
+	if !bytes.Equal(public, issued.RawSubjectPublicKeyInfo) {
+		return nil, fmt.Errorf("generated key does not match issued certificate")
+	}
+	return signer, nil
+}
+
+// DecryptValue decrypts a legacy value after the enclosing protocol is authenticated.
+func DecryptValue(der []byte, key crypto.Decrypter) ([]byte, error) {
+	if key == nil {
+		return nil, fmt.Errorf("decryption key is required")
 	}
 	var value EncryptedValue
 	rest, err := asn1.Unmarshal(der, &value)
@@ -117,33 +169,11 @@ func DecryptPrivateKey(der []byte, key crypto.Decrypter, issued *x509.Certificat
 		return nil, err
 	}
 	plaintext := make([]byte, len(value.EncValue.Bytes))
-	defer clear(plaintext)
 	cipher.NewCBCDecrypter(block, iv).CryptBlocks(plaintext, value.EncValue.Bytes)
 	padding := int(plaintext[len(plaintext)-1])
 	if padding < 1 || padding > aes.BlockSize || !bytes.Equal(plaintext[len(plaintext)-padding:], bytes.Repeat([]byte{byte(padding)}, padding)) {
+		clear(plaintext)
 		return nil, fmt.Errorf("invalid EncryptedValue padding")
 	}
-	parsed, err := x509.ParsePKCS8PrivateKey(plaintext[:len(plaintext)-padding])
-	if err != nil {
-		return nil, err
-	}
-	signer, ok := parsed.(crypto.Signer)
-	if !ok {
-		return nil, fmt.Errorf("unsupported generated private key")
-	}
-	spki, err := pkiutil.SubjectPublicKeyInfoFromPublicKey(signer.Public())
-	if err != nil {
-		return nil, err
-	}
-	if len(value.IntendedAlg.Algorithm) > 0 && !value.IntendedAlg.Algorithm.Equal(spki.Algorithm.Algorithm) {
-		return nil, fmt.Errorf("EncryptedValue intended algorithm does not match private key")
-	}
-	public, err := x509.MarshalPKIXPublicKey(signer.Public())
-	if err != nil {
-		return nil, err
-	}
-	if !bytes.Equal(public, issued.RawSubjectPublicKeyInfo) {
-		return nil, fmt.Errorf("generated key does not match issued certificate")
-	}
-	return signer, nil
+	return plaintext[:len(plaintext)-padding], nil
 }

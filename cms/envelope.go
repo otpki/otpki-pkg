@@ -82,36 +82,44 @@ func Encrypt(content []byte, contentType asn1.ObjectIdentifier, recipient *x509.
 		if recipient.SerialNumber == nil || len(recipient.RawIssuer) == 0 {
 			return nil, fmt.Errorf("invalid CMS recipient certificate")
 		}
-		pub, ok := recipient.PublicKey.(*rsa.PublicKey)
-		if !ok {
-			return nil, fmt.Errorf("CMS key transport requires an RSA recipient")
-		}
 		if recipient.KeyUsage != 0 && recipient.KeyUsage&x509.KeyUsageKeyEncipherment == 0 {
 			return nil, fmt.Errorf("CMS recipient does not allow key encipherment")
 		}
-		key, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, cek, nil)
-		if err != nil {
-			return nil, err
+		switch pub := recipient.PublicKey.(type) {
+		case crypto.Encapsulator:
+			var err error
+			ri, err = encryptKEM(recipient, pub, cek)
+			if err != nil {
+				return nil, err
+			}
+			version = 3
+		case *rsa.PublicKey:
+			key, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, cek, nil)
+			if err != nil {
+				return nil, err
+			}
+			hash := pkix.AlgorithmIdentifier{Algorithm: oids.OidASN1SHA256, Parameters: asn1.NullRawValue}
+			params := raw(oaepParameters{
+				Hash: hash,
+				MGF: pkix.AlgorithmIdentifier{
+					Algorithm:  oids.OidMGF1,
+					Parameters: raw(hash),
+				},
+			})
+			ri = raw(keyTransport{
+				Recipient: issuerAndSerial{
+					Issuer: asn1.RawValue{FullBytes: recipient.RawIssuer},
+					Serial: recipient.SerialNumber,
+				},
+				Algorithm: pkix.AlgorithmIdentifier{
+					Algorithm:  oids.OidRSAESOAEP,
+					Parameters: params,
+				},
+				Key: key,
+			})
+		default:
+			return nil, fmt.Errorf("CMS recipient must support RSA key transport or ML-KEM")
 		}
-		hash := pkix.AlgorithmIdentifier{Algorithm: oids.OidASN1SHA256, Parameters: asn1.NullRawValue}
-		params := raw(oaepParameters{
-			Hash: hash,
-			MGF: pkix.AlgorithmIdentifier{
-				Algorithm:  oids.OidMGF1,
-				Parameters: raw(hash),
-			},
-		})
-		ri = raw(keyTransport{
-			Recipient: issuerAndSerial{
-				Issuer: asn1.RawValue{FullBytes: recipient.RawIssuer},
-				Serial: recipient.SerialNumber,
-			},
-			Algorithm: pkix.AlgorithmIdentifier{
-				Algorithm:  oids.OidRSAESOAEP,
-				Parameters: params,
-			},
-			Key: key,
-		})
 	} else {
 		salt, wrapIV := randomBytes(16), randomBytes(aes.BlockSize)
 		kek := pbkdf2.Key(password, salt, passwordIterations, contentKeySize, sha256.New)
@@ -170,7 +178,7 @@ func Encrypt(content []byte, contentType asn1.ObjectIdentifier, recipient *x509.
 
 // Decrypt decrypts a single-recipient EnvelopedData. Callers must authenticate
 // the containing protocol message and any signed payload before using content.
-func Decrypt(der []byte, recipient *x509.Certificate, key crypto.Decrypter, password []byte) ([]byte, asn1.ObjectIdentifier, error) {
+func Decrypt(der []byte, recipient *x509.Certificate, key crypto.PrivateKey, password []byte) ([]byte, asn1.ObjectIdentifier, error) {
 	var ed envelopedData
 	if err := decode(der, &ed); err != nil {
 		return nil, nil, err
@@ -183,7 +191,7 @@ func Decrypt(der []byte, recipient *x509.Certificate, key crypto.Decrypter, pass
 	var err error
 	switch {
 	case ri.Class == asn1.ClassUniversal && ri.Tag == asn1.TagSequence:
-		if recipient == nil || key == nil || len(password) > 0 {
+		if key == nil || len(password) > 0 {
 			return nil, nil, fmt.Errorf("missing CMS recipient key")
 		}
 		var kt keyTransport
@@ -192,8 +200,8 @@ func Decrypt(der []byte, recipient *x509.Certificate, key crypto.Decrypter, pass
 		}
 		if ed.Version != 0 ||
 			kt.Version != 0 ||
-			!bytes.Equal(kt.Recipient.Issuer.FullBytes, recipient.RawIssuer) ||
-			kt.Recipient.Serial.Cmp(recipient.SerialNumber) != 0 {
+			kt.Recipient.Serial == nil ||
+			(recipient != nil && (recipient.SerialNumber == nil || !bytes.Equal(kt.Recipient.Issuer.FullBytes, recipient.RawIssuer) || kt.Recipient.Serial.Cmp(recipient.SerialNumber) != 0)) {
 			return nil, nil, fmt.Errorf("CMS recipient mismatch")
 		}
 		var params oaepParameters
@@ -207,7 +215,17 @@ func Decrypt(der []byte, recipient *x509.Certificate, key crypto.Decrypter, pass
 		if decode(params.MGF.Parameters.FullBytes, &mgfHash) != nil || !mgfHash.Algorithm.Equal(oids.OidASN1SHA256) {
 			return nil, nil, fmt.Errorf("unsupported OAEP mask hash")
 		}
-		cek, err = key.Decrypt(rand.Reader, kt.Key, &rsa.OAEPOptions{Hash: crypto.SHA256})
+		decrypter, ok := key.(crypto.Decrypter)
+		if !ok {
+			return nil, nil, fmt.Errorf("CMS recipient key cannot decrypt")
+		}
+		cek, err = decrypter.Decrypt(rand.Reader, kt.Key, &rsa.OAEPOptions{Hash: crypto.SHA256})
+	case ri.Class == asn1.ClassContextSpecific && ri.Tag == 4:
+		private, ok := key.(crypto.Decapsulator)
+		if !ok || ed.Version != 3 || len(password) != 0 {
+			return nil, nil, fmt.Errorf("missing CMS KEM recipient key")
+		}
+		cek, err = decryptKEM(ri, recipient, private)
 	case ri.Class == asn1.ClassContextSpecific && ri.Tag == 3:
 		if len(password) == 0 || key != nil {
 			return nil, nil, fmt.Errorf("missing CMS password")

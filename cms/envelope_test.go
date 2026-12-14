@@ -69,30 +69,35 @@ func TestGeneratedKeyDelivery(t *testing.T) {
 				_, _, err = Decrypt(der, nil, nil, []byte("wrong"))
 				require.Error(t, err)
 			}
-			// Cross-check the emitted recipient and content encryption with OpenSSL.
-			openssl, err := exec.LookPath("openssl")
-			if err != nil {
-				t.Skip("OpenSSL is unavailable")
-			}
-			dir := t.TempDir()
-			envelope := mustMarshal(contentInfo{ContentType: oids.OidContentTypeEnvelopedData, Content: asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 0, IsCompound: true, Bytes: der}})
-			input := filepath.Join(dir, "envelope.der")
-			require.NoError(t, os.WriteFile(input, envelope, 0o600))
-			args := []string{"cms", "-decrypt", "-inform", "DER", "-in", input}
-			if password {
-				args = append(args, "-pwri_password", string(secret))
-			} else {
-				certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
-				require.NoError(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0o600))
-				require.NoError(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)}), 0o600))
-				args = append(args, "-recip", certPath, "-inkey", keyPath)
-			}
-			var stderr bytes.Buffer
-			cmd := exec.CommandContext(t.Context(), openssl, args...)
-			cmd.Stderr = &stderr
-			decrypted, err := cmd.Output()
-			require.NoError(t, err, stderr.String())
-			require.Equal(t, signed, decrypted)
+			t.Run("OpenSSL", func(t *testing.T) {
+				if os.Getenv("RUN_OPENSSL_TESTS") != "1" {
+					t.Skip("manual OpenSSL test; set RUN_OPENSSL_TESTS=1 to run")
+				}
+				// Cross-check the emitted recipient and content encryption with OpenSSL.
+				openssl, err := exec.LookPath("openssl")
+				if err != nil {
+					t.Skip("OpenSSL is unavailable")
+				}
+				dir := t.TempDir()
+				envelope := mustMarshal(contentInfo{ContentType: oids.OidContentTypeEnvelopedData, Content: asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 0, IsCompound: true, Bytes: der}})
+				input := filepath.Join(dir, "envelope.der")
+				require.NoError(t, os.WriteFile(input, envelope, 0o600))
+				args := []string{"cms", "-decrypt", "-inform", "DER", "-in", input}
+				if password {
+					args = append(args, "-pwri_password", string(secret))
+				} else {
+					certPath, keyPath := filepath.Join(dir, "cert.pem"), filepath.Join(dir, "key.pem")
+					require.NoError(t, os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: cert.Raw}), 0o600))
+					require.NoError(t, os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(rsaKey)}), 0o600))
+					args = append(args, "-recip", certPath, "-inkey", keyPath)
+				}
+				var stderr bytes.Buffer
+				cmd := exec.CommandContext(t.Context(), openssl, args...)
+				cmd.Stderr = &stderr
+				decrypted, err := cmd.Output()
+				require.NoError(t, err, stderr.String())
+				require.Equal(t, signed, decrypted)
+			})
 		})
 	}
 }
