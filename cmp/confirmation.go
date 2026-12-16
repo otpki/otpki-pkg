@@ -182,7 +182,6 @@ func CertificateHashAlgorithm(cert *x509.Certificate) (pkiutil.AlgorithmIdentifi
 	case x509.ECDSAWithSHAKE256, x509.SHAKE256WithRSAPSS:
 		oid = oids.OidASN1SHAKE256
 	case x509.MLDSA44, x509.MLDSA65, x509.MLDSA87,
-		x509.PureEdDilithium2, x509.PureEdDilithium3,
 		x509.PureDilithium2, x509.PureDilithium3, x509.PureDilithium5,
 		x509.SLHDSAWithSHA128s, x509.SLHDSAWithSHA128f,
 		x509.SLHDSAWithSHA192s, x509.SLHDSAWithSHA192f,

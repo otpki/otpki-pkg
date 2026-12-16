@@ -44,8 +44,7 @@ func TestBuildChainOfTrustRejectsUnsignedDS(t *testing.T) {
 	forgedASig := signRRset(t, attackerZSK, attackerZSKpriv, now, []dns.RR{forgedA})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -96,8 +95,7 @@ func TestBuildChainOfTrustAcceptsSignedDS(t *testing.T) {
 	childASig := signRRset(t, childZSK, childZSKpriv, now, []dns.RR{childA})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -136,8 +134,7 @@ func TestBuildChainOfTrustAcceptsNonRootTrustAnchor(t *testing.T) {
 	recordSignature := signRRset(t, zoneZSK, zoneZSKPrivate, now, []dns.RR{record})
 
 	resolver := func(query *dns.Msg) (*dns.Msg, error) {
-		response := new(dns.Msg)
-		dnsutil.SetReply(response, query)
+		response := dnsutil.SetReply(query.Copy())
 		if dnsutil.Canonical(query.Question[0].Header().Name) != "internal.example." || dns.RRToType(query.Question[0]) != dns.TypeDNSKEY {
 			return nil, errors.New("validation queried above the configured trust anchor")
 		}
@@ -183,8 +180,7 @@ func TestValidateAcceptsRRsetDuringZSKRollover(t *testing.T) {
 	currentASig := signRRset(t, childZSK, childZSKpriv, now, []dns.RR{childA})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -231,8 +227,7 @@ func TestValidateRejectsStrippedRRSIGWithEmptyDS(t *testing.T) {
 	forgedA, _ := dns.New("signed. 300 IN A 6.6.6.6")
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -279,8 +274,7 @@ func TestBuildChainOfTrustRejectsEmptyDSWithoutDenial(t *testing.T) {
 	forgedASig := signRRset(t, attackerZSK, attackerZSKpriv, now, []dns.RR{forgedA})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -334,8 +328,7 @@ func TestValidateAcceptsProvenInsecureDelegation(t *testing.T) {
 	unsignedA, _ := dns.New("unsigned. 300 IN A 1.2.3.4")
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -385,8 +378,7 @@ func TestValidateRejectsForgedNSECDenial(t *testing.T) {
 	forgedA, _ := dns.New("signed. 300 IN A 6.6.6.6")
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -450,8 +442,7 @@ func TestValidateRejectsCrossZoneSignerName(t *testing.T) {
 	require.Equal(t, "tim.", forgedASig.SignerName)
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -504,8 +495,7 @@ func TestValidateAcceptsAncestorSignerName(t *testing.T) {
 	require.Equal(t, "child.", wwwASig.SignerName)
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -562,8 +552,7 @@ func TestValidateRejectsExpiredRRSIG(t *testing.T) {
 	childASig := signRRset(t, childZSK, childZSKpriv, now.Add(-2*time.Hour), []dns.RR{childA})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
