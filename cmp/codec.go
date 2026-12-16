@@ -10,6 +10,29 @@ import (
 	"github.com/otpki/otpki-pkg/crmf"
 )
 
+// Messages decodes nested envelopes and requires distinct, nonempty transaction
+// IDs. Body errors remain available to the normal authenticated request handler.
+func (content NestedMessageContent) Messages() ([]*PKIMessage, error) {
+	if len(content) == 0 || len(content) > MaxNestedMessages {
+		return nil, fmt.Errorf("nested requires 1 to %d messages", MaxNestedMessages)
+	}
+	messages := make([]*PKIMessage, 0, len(content))
+	seen := make(map[string]bool, len(content))
+	for _, raw := range content {
+		message, _, _, err := DecodePKIMessage(raw)
+		if message == nil {
+			return nil, fmt.Errorf("invalid inner CMP envelope: %w", err)
+		}
+		id := string(message.Header.TransactionID)
+		if id == "" || seen[id] {
+			return nil, fmt.Errorf("missing or duplicate inner transaction ID")
+		}
+		seen[id] = true
+		messages = append(messages, message)
+	}
+	return messages, nil
+}
+
 // DecodePKIMessage returns a partial message on body errors when the envelope
 // is valid, so callers can authenticate the wire bytes before rejecting it.
 func DecodePKIMessage(der []byte) (*PKIMessage, asn1.RawValue, asn1.RawValue, error) {
@@ -102,6 +125,23 @@ func decodePKIBody(raw asn1.RawValue) (PKIBody, error) {
 	body := PKIBody{Type: bodyType}
 
 	switch bodyType {
+	case BodyTypeNested:
+		var content NestedMessageContent
+		for rest := inner.Bytes; len(rest) > 0; {
+			if len(content) == MaxNestedMessages {
+				return PKIBody{}, fmt.Errorf("too many nested messages")
+			}
+			var message asn1.RawValue
+			rest, err = asn1.Unmarshal(rest, &message)
+			if err != nil || message.Class != asn1.ClassUniversal || message.Tag != asn1.TagSequence || !message.IsCompound {
+				return PKIBody{}, fmt.Errorf("nested content must contain PKIMessage sequences")
+			}
+			content = append(content, slices.Clone(message.FullBytes))
+		}
+		if len(content) == 0 {
+			return PKIBody{}, fmt.Errorf("empty nested message sequence")
+		}
+		body.Value = content
 	case BodyTypeIR, BodyTypeCR, BodyTypeKUR:
 		inner := raw.Bytes
 		crm, err := crmf.UnmarshalCertReqMessagesWithRaw(inner)
@@ -195,6 +235,22 @@ func EncodeBodyRaw(msg *PKIMessage) (asn1.RawValue, error) {
 	}
 
 	switch msg.Body.Type {
+	case BodyTypeNested:
+		content, ok := msg.Body.Value.(NestedMessageContent)
+		if !ok || len(content) == 0 || len(content) > MaxNestedMessages {
+			return asn1.RawValue{}, fmt.Errorf("nested: expected 1 to %d PKIMessages", MaxNestedMessages)
+		}
+		messages := make([]asn1.RawValue, len(content))
+		for i, encoded := range content {
+			if rest, err := asn1.Unmarshal(encoded, &messages[i]); err != nil || len(rest) != 0 || messages[i].Class != asn1.ClassUniversal || messages[i].Tag != asn1.TagSequence || !messages[i].IsCompound {
+				return asn1.RawValue{}, fmt.Errorf("nested: invalid PKIMessage at index %d", i)
+			}
+		}
+		der, err := asn1.Marshal(messages)
+		if err != nil {
+			return asn1.RawValue{}, err
+		}
+		return asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: int(BodyTypeNested), IsCompound: true, Bytes: der}, nil
 	case BodyTypeIR, BodyTypeCR, BodyTypeKUR:
 		crm, ok := msg.Body.Value.(crmf.CertReqMessages)
 		if !ok {

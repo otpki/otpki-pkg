@@ -30,6 +30,7 @@ const (
 	BodyTypeRR          PKIBodyType = 11
 	BodyTypeRP          PKIBodyType = 12
 	BodyTypePKIConf     PKIBodyType = 19
+	BodyTypeNested      PKIBodyType = 20
 	BodyTypeGenM        PKIBodyType = 21
 	BodyTypeGenP        PKIBodyType = 22
 	BodyTypeError       PKIBodyType = 23
@@ -64,6 +65,8 @@ func (t PKIBodyType) String() string {
 		return "rp"
 	case BodyTypePKIConf:
 		return "pkiConf"
+	case BodyTypeNested:
+		return "nested"
 	case BodyTypeGenM:
 		return "genm"
 	case BodyTypeGenP:
@@ -88,6 +91,14 @@ type InfoTypeAndValue struct {
 	InfoValue asn1.RawValue `asn1:"optional"`
 }
 type GenMsgContent []InfoTypeAndValue
+
+// NestedMessageContent preserves each complete inner PKIMessage DER encoding,
+// including its original protected header and body (RFC 9810 section 5.1.3.5).
+type NestedMessageContent [][]byte
+
+// MaxNestedMessages bounds the work in a nested envelope, independently of the
+// transport's byte limit. It is an implementation limit, not a CMP requirement.
+const MaxNestedMessages = 64
 
 type CertConfirmContent []CertStatus
 

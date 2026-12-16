@@ -20,8 +20,8 @@ func confirmation() *cmp.PKIMessage {
 }
 
 func TestWireVectorAndOriginalProtectedPart(t *testing.T) {
-	// Preserve the existing encoding, including the empty extraCerts wrapper.
-	want, err := hex.DecodeString("3015300b020102a4023000a4023000b3020500a1023000")
+	// Omit absent extraCerts; its sequence must contain at least one certificate.
+	want, err := hex.DecodeString("3011300b020102a4023000a4023000b3020500")
 	if err != nil {
 		t.Fatal(err)
 	}

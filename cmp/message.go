@@ -15,7 +15,9 @@ func MarshalPKIMessage(msg *PKIMessage) ([]byte, error) {
 		return nil, err
 	}
 
-	extra := make([]asn1.RawValue, 0, len(msg.ExtraCerts))
+	// An absent extraCerts field must stay nil: an empty explicit sequence is
+	// invalid and changes nested protected bytes when another encoder omits it.
+	var extra []asn1.RawValue
 	for _, c := range msg.ExtraCerts {
 		if len(c.Raw) != 0 {
 			extra = append(extra, asn1.RawValue{FullBytes: c.Raw})
