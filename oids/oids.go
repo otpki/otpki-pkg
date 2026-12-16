@@ -84,13 +84,19 @@ var (
 	OidDomainComponent            = asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 25}
 	OidUserID                     = asn1.ObjectIdentifier{0, 9, 2342, 19200300, 100, 1, 1}
 	OidDeltaCRLIndicator          = asn1.ObjectIdentifier{2, 5, 29, 27}
+	OidIssuingDistributionPoint   = asn1.ObjectIdentifier{2, 5, 29, 28}
 	OidKeyUsage                   = asn1.ObjectIdentifier{2, 5, 29, 15}
 	OidExtKeyUsage                = asn1.ObjectIdentifier{2, 5, 29, 37} // id-ce-extKeyUsage
 	OidNameConstraints            = asn1.ObjectIdentifier{2, 5, 29, 30}
 	OidCrlDistributionPoints      = asn1.ObjectIdentifier{2, 5, 29, 31}
+	OidCertificatePolicies        = asn1.ObjectIdentifier{2, 5, 29, 32}
 	OidFreshestCrl                = asn1.ObjectIdentifier{2, 5, 29, 46} // id-ce-freshestCRL delta crl cdp
 	OidCARepoLocation             = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 48, 1, 5}
 	OidAttributeChangeSubjectName = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 7, 36}
+
+	// Certificate policy qualifiers (RFC 5280, Section 4.2.1.4).
+	OidPolicyQualifierCPS        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 2, 1}
+	OidPolicyQualifierUserNotice = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 2, 2}
 
 	OidOCSPAD                           = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 48, 1}    // id-ad-ocsp
 	OidOCSPBasic                        = asn1.ObjectIdentifier{1, 3, 6, 1, 5, 5, 7, 48, 1, 1} // id-pkix-ocsp-basic
