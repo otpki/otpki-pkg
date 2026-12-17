@@ -107,7 +107,7 @@ func AlgIDFromSigAlg(sa x509.SignatureAlgorithm) (oid asn1.ObjectIdentifier, par
 		return oids.OidEd448, nil, nil
 
 	// TODO Dilithium-named enums: ecosystem-specific OIDs
-	case x509.PureEdDilithium2, x509.PureEdDilithium3, x509.PureDilithium2, x509.PureDilithium3, x509.PureDilithium5:
+	case x509.PureDilithium2, x509.PureDilithium3, x509.PureDilithium5:
 		return nil, nil, fmt.Errorf("no stable OID mapping provided for %v (wire your own or prefer ML-DSA)", sa)
 
 	case x509.MLDSA44:

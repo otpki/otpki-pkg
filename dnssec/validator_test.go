@@ -76,9 +76,7 @@ func TestValidateNoRRSIG(t *testing.T) {
 	// returns empty without authenticated denial, must be treated as bogus.
 	v := NewValidator(
 		WithResolver(func(q *dns.Msg) (*dns.Msg, error) {
-			a := new(dns.Msg)
-			dnsutil.SetReply(a, q)
-			return a, nil
+			return dnsutil.SetReply(q.Copy()), nil
 		}),
 	)
 
@@ -98,9 +96,7 @@ func TestValidateEmptyAnswer(t *testing.T) {
 	// cannot be validated and must be reported as an error.
 	v := NewValidator(
 		WithResolver(func(q *dns.Msg) (*dns.Msg, error) {
-			a := new(dns.Msg)
-			dnsutil.SetReply(a, q)
-			return a, nil
+			return dnsutil.SetReply(q.Copy()), nil
 		}),
 	)
 	answer := new(dns.Msg)
@@ -251,8 +247,7 @@ func TestBuildChainOfTrustCaching(t *testing.T) {
 	v := NewValidator(
 		WithResolver(func(q *dns.Msg) (*dns.Msg, error) {
 			lookupCount.Add(1)
-			a := new(dns.Msg)
-			dnsutil.SetReply(a, q)
+			a := dnsutil.SetReply(q.Copy())
 			// Return empty — this will cause an error, but we're testing caching
 			return a, nil
 		}),
@@ -294,9 +289,7 @@ func TestValidateInsecureDelegationRequiresProof(t *testing.T) {
 	// caller does not pass forged data through.
 	v := NewValidator(
 		WithResolver(func(q *dns.Msg) (*dns.Msg, error) {
-			a := new(dns.Msg)
-			dnsutil.SetReply(a, q)
-			return a, nil
+			return dnsutil.SetReply(q.Copy()), nil
 		}),
 	)
 

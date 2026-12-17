@@ -43,8 +43,7 @@ func newSignedChildEnv(t *testing.T) denialEnv {
 	childDSSig := signRRset(t, rootZSK, rootZSKpriv, now, []dns.RR{childDS})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -174,8 +173,7 @@ func TestValidateAcceptsInsecureDelegationNXDOMAIN(t *testing.T) {
 		[]uint16{dns.TypeNS, dns.TypeRRSIG, dns.TypeNSEC})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
@@ -224,8 +222,7 @@ func TestValidateRejectsUnsignedNODATA(t *testing.T) {
 	childDSSig := signRRset(t, rootZSK, rootZSKpriv, now, []dns.RR{childDS})
 
 	resolver := func(q *dns.Msg) (*dns.Msg, error) {
-		a := new(dns.Msg)
-		dnsutil.SetReply(a, q)
+		a := dnsutil.SetReply(q.Copy())
 		name := dnsutil.Canonical(q.Question[0].Header().Name)
 		switch dns.RRToType(q.Question[0]) {
 		case dns.TypeDNSKEY:
