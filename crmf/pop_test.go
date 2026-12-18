@@ -79,3 +79,33 @@ func TestSignaturePOPAndRawRequestPreservation(t *testing.T) {
 		t.Fatal("accepted absent public key")
 	}
 }
+
+func TestSignaturePOPWithInput(t *testing.T) {
+	pub, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := crmf.POPOSigningKeyInput{
+		AuthInfo:  asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 0, IsCompound: true, Bytes: asn1.NullBytes},
+		PublicKey: pkiutil.SubjectPublicKeyInfo{Algorithm: pkiutil.AlgorithmIdentifier{Algorithm: oids.OidEd25519}, SubjectPublicKey: asn1.BitString{Bytes: pub, BitLength: len(pub) * 8}},
+	}
+	proof, err := crmf.BuildSignaturePOPWithInput(input, key, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pop, err := crmf.ParsePOPOSigningKey(proof.Bytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := crmf.ParsePOPOSigningKeyInput(pop.PoposkInput)
+	if err != nil || !bytes.Equal(decoded.PublicKey.SubjectPublicKey.Bytes, pub) {
+		t.Fatalf("input key lost: %v", err)
+	}
+	signed, err := crmf.SignatureInput(nil, pop.PoposkInput)
+	if err != nil || !ed25519.Verify(pub, signed, pop.Signature.Bytes) {
+		t.Fatalf("invalid signature: %v", err)
+	}
+	if _, err := crmf.ParsePOPOSigningKeyInput(asn1.RawValue{}); err == nil {
+		t.Fatal("accepted absent input")
+	}
+}
