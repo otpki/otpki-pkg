@@ -7,7 +7,9 @@ import (
 const (
 	// DerConstructedBit marks an ASN.1 identifier as containing nested values.
 	DerConstructedBit = 0x20
-	DerSequence       = asn1.TagSequence | DerConstructedBit
+	// GeneralNameDirectoryName identifies an X.509 distinguished name.
+	GeneralNameDirectoryName = 4
+	DerSequence              = asn1.TagSequence | DerConstructedBit
 )
 
 // AlgorithmIdentifier matches X.509 / RFC 5280 and is used all over CMP+CRMF.

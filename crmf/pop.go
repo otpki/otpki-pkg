@@ -11,6 +11,27 @@ import (
 	"github.com/otpki/otpki-pkg/pkiutil"
 )
 
+// POPOSigningKeyInput binds an authenticated sender (or a publicKeyMAC) to a key.
+type POPOSigningKeyInput struct {
+	AuthInfo  asn1.RawValue
+	PublicKey pkiutil.SubjectPublicKeyInfo
+}
+
+func ParsePOPOSigningKeyInput(raw asn1.RawValue) (POPOSigningKeyInput, error) {
+	var input POPOSigningKeyInput
+	if raw.Class != asn1.ClassContextSpecific || raw.Tag != 0 || !raw.IsCompound {
+		return input, fmt.Errorf("invalid poposkInput encoding")
+	}
+	der, err := SignatureInput(nil, raw)
+	if err != nil {
+		return input, err
+	}
+	if rest, err := asn1.Unmarshal(der, &input); err != nil || len(rest) != 0 {
+		return input, fmt.Errorf("invalid poposkInput content")
+	}
+	return input, nil
+}
+
 type POPOSigningKey struct {
 	PoposkInput asn1.RawValue `asn1:"optional,tag:0"` // IMPLICIT [0]
 	AlgID       pkiutil.AlgorithmIdentifier
@@ -118,6 +139,28 @@ func PublicKey(req CertRequest) (crypto.PublicKey, error) {
 
 // BuildSignaturePOP signs the DER CertRequest; authorization is the caller's policy.
 func BuildSignaturePOP(certReqDER []byte, key crypto.Signer, random io.Reader) (asn1.RawValue, error) {
+	return buildSignaturePOP(certReqDER, nil, key, random)
+}
+
+// BuildSignaturePOPWithInput signs the sender and public key when the subject is omitted.
+func BuildSignaturePOPWithInput(input POPOSigningKeyInput, key crypto.Signer, random io.Reader) (asn1.RawValue, error) {
+	der, err := asn1.Marshal(input)
+	if err != nil {
+		return asn1.RawValue{}, err
+	}
+	var raw asn1.RawValue
+	if _, err := asn1.Unmarshal(der, &raw); err != nil {
+		return asn1.RawValue{}, err
+	}
+	raw.Class, raw.Tag, raw.FullBytes = asn1.ClassContextSpecific, 0, nil
+	encoded, err := asn1.Marshal(raw)
+	if err != nil {
+		return asn1.RawValue{}, err
+	}
+	return buildSignaturePOP(der, encoded, key, random)
+}
+
+func buildSignaturePOP(certReqDER, inputDER []byte, key crypto.Signer, random io.Reader) (asn1.RawValue, error) {
 	if len(certReqDER) == 0 {
 		return asn1.RawValue{}, fmt.Errorf("empty CertRequest DER")
 	}
@@ -143,5 +186,5 @@ func BuildSignaturePOP(certReqDER []byte, key crypto.Signer, random io.Reader) (
 	if err != nil {
 		return asn1.RawValue{}, err
 	}
-	return asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, IsCompound: true, Bytes: pkiutil.EnsureDERSequence(append(algDER, sigDER...))}, nil
+	return asn1.RawValue{Class: asn1.ClassContextSpecific, Tag: 1, IsCompound: true, Bytes: append(append(inputDER, algDER...), sigDER...)}, nil
 }
